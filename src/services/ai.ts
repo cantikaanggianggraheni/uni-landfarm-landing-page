@@ -1,9 +1,3 @@
-import { GoogleGenAI, Type } from "@google/genai";
-
-const ai = new GoogleGenAI({ 
-  apiKey: (process.env.GEMINI_API_KEY as string) 
-});
-
 export interface GeneratedWebsiteDraft {
   headline: string;
   subheadline: string;
@@ -13,39 +7,32 @@ export interface GeneratedWebsiteDraft {
   themeColor: string;
 }
 
-export const generateWebsiteDraft = async (businessName: string, category: string, description: string): Promise<GeneratedWebsiteDraft> => {
-  const prompt = `Generate a modern landing page draft for a business.
-  Business Name: ${businessName}
-  Category: ${category}
-  Description: ${description}
-  
-  Return a professional and creative plan.`;
-
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          headline: { type: Type.STRING },
-          subheadline: { type: Type.STRING },
-          cta: { type: Type.STRING },
-          url: { type: Type.STRING },
-          sections: { 
-            type: Type.ARRAY,
-            items: { type: Type.STRING }
-          },
-          themeColor: { type: Type.STRING, description: "hex color code" }
-        },
-        required: ["headline", "subheadline", "cta", "url", "sections", "themeColor"]
-      }
-    }
+export const generateWebsiteDraft = async (
+  businessName: string, 
+  category: string, 
+  description: string,
+  templateName: string = 'Modern Dark Pro (Recommended)'
+): Promise<GeneratedWebsiteDraft> => {
+  const response = await fetch('/api/ai/generate-draft', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      businessName,
+      category,
+      description,
+      templateName,
+    }),
   });
 
-  const result = JSON.parse(response.text);
-  return result;
+  const result = await response.json();
+  
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || 'Gagal menghasilkan draf situs dari server.');
+  }
+
+  return result.data;
 };
 
 export interface EditorCopyResult {
@@ -61,52 +48,22 @@ export const generateEditorCopy = async (
   command: string, 
   currentData: { headline: string; subheadline: string; cta: string }
 ): Promise<EditorCopyResult> => {
-  const prompt = `You are an AI Copilot for a landing page CMS. The user has a landing page with the following content:
-  Headline: "${currentData.headline}"
-  Subheadline: "${currentData.subheadline}"
-  CTA Button: "${currentData.cta}"
-
-  The user gives the command/instruction: "${command}"
-
-  You must process this instruction. If the user wants to write or rewrite copy, generate the new Headline, Subheadline, and CTA button.
-  Also provide a friendly, helpful reply explaining what you changed or how you helped them. Keep the reply in Indonesian if the command is in Indonesian.
-
-  Return a JSON object matching this schema:
-  {
-    "reply": "Your friendly reply explaining the changes",
-    "suggestedData": {
-      "headline": "the new headline",
-      "subheadline": "the new subheadline",
-      "cta": "the new cta"
-    }
-  }
-  Note: suggestedData is optional, only include it if you are updating the content.`;
-
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          reply: { type: Type.STRING },
-          suggestedData: {
-            type: Type.OBJECT,
-            properties: {
-              headline: { type: Type.STRING },
-              subheadline: { type: Type.STRING },
-              cta: { type: Type.STRING }
-            },
-            required: ["headline", "subheadline", "cta"]
-          }
-        },
-        required: ["reply"]
-      }
-    }
+  const response = await fetch('/api/ai/editor-copy', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      command,
+      currentData,
+    }),
   });
 
-  const result = JSON.parse(response.text);
-  return result;
-};
+  const result = await response.json();
 
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || 'Gagal menghasilkan teks draf dari server.');
+  }
+
+  return result.data;
+};
